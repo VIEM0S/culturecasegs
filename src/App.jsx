@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { exportData, importData, saveData } from "./data.js";
 import { maybeWeeklyBackup } from "./googleSheets.js";
+import { measureDataDocs } from "./docSize.js";
 import { useDialog, useToast } from "./hooks.jsx";
 import { useAuth } from "./useAuth.js";
 import { useStockActions } from "./useStockActions.js";
@@ -107,6 +108,23 @@ function App() {
     if (!data || isViewer) return;
     maybeWeeklyBackup(data);
   }, [data, isViewer]);
+
+  // ── Jauge de la base : prévient (une fois par session) quand un des deux
+  // documents de données approche la limite Firestore de 1 Mo ───────────────
+  const sizeChecked = useRef(false);
+  useEffect(() => {
+    if (!data || isViewer || !authUser || sizeChecked.current) return;
+    sizeChecked.current = true;
+    const m = measureDataDocs(data);
+    if (m.level === "ok") return;
+    const pct = Math.round(m.pct * 100);
+    toast(
+      m.level === "critical"
+        ? `🚨 Base de données pleine à ${pct} % — archive les anciennes ventes et fais un backup (Réglages → Backup).`
+        : `⚠️ Base de données pleine à ${pct} % — il sera bientôt temps d'archiver les anciennes ventes (Réglages → Backup).`,
+      m.level === "critical" ? "error" : "info",
+    );
+  }, [data, isViewer, authUser, toast]);
 
   useEffect(() => {
     if (authUser !== undefined && !loading) setSplashDone(true);

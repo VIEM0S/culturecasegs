@@ -6,6 +6,7 @@ import { uid, sanitize } from "./utils.js";
 import { exportData } from "./data.js";
 import { getLocalSnapshot } from "./googleSheets.js";
 import { suggestMergedName, planMerge } from "./mergeModels.js";
+import DbSizeCard from "./DbSizeCard.jsx";
 
 
 // ─── THEME TOGGLE ──────────────────────────────────────────────────────────
@@ -593,6 +594,7 @@ function SettingsPage({ data, onSave, onPersist, onSaveProduct, onMergeModels, c
 
       {tab === "backup" && (
         <div>
+          <DbSizeCard data={data} />
           {/* ── Accès partenaire (viewer) ── */}
           <div className="card" style={{ marginBottom: 14 }}>
             <p className="section-label" style={{ marginBottom: 8 }}>👁️ Accès Iya Choua (lecture seule)</p>
