@@ -52,12 +52,25 @@ function App() {
   // Avec persistentLocalCache(), batch.commit() résout immédiatement même
   // hors ligne (écriture mise en file d'attente localement). On inspecte
   // navigator.onLine pour afficher le bon statut dans l'UI.
+  const slowToastShown = useRef(false);
   const persist = useCallback((newData) => {
     _localUpdate.current = true;
     setData(newData);
     setSyncStatus(navigator.onLine ? "syncing" : "offline");
+    // Connexion « ouverte mais morte » (réseau mobile instable) : Firestore ne
+    // renvoie ni succès ni erreur, la sauvegarde reste en attente sans que rien
+    // ne le montre. Au bout de 8 s on le dit, une seule fois (données gardées
+    // sur le téléphone, envoyées dès que la connexion repart).
+    const slow = setTimeout(() => {
+      setSyncStatus("offline");
+      if (navigator.onLine && !slowToastShown.current) {
+        slowToastShown.current = true;
+        toast("⏳ Connexion lente : ta dernière opération est gardée sur le téléphone et sera envoyée dès que le réseau repart.", "info");
+      }
+    }, 8000);
     saveData(newData)
       .then(() => {
+        slowToastShown.current = false;
         setSyncStatus(navigator.onLine ? "ok" : "offline");
       })
       .catch(() => {
@@ -65,7 +78,7 @@ function App() {
         setSyncStatus("offline");
         toast("❌ Erreur de synchronisation — données sauvegardées localement.", "error");
       })
-      .finally(() => { setTimeout(() => { _localUpdate.current = false; }, 2000); });
+      .finally(() => { clearTimeout(slow); setTimeout(() => { _localUpdate.current = false; }, 2000); });
   }, [setSyncStatus, toast, _localUpdate]);
 
   // ── Actions métier ───────────────────────────────────────────────────────

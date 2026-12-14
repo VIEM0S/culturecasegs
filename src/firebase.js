@@ -33,8 +33,17 @@ const auth = getAuth(app);
 // + onglet navigateur, ou deux onglets ouverts par erreur), ce 2e onglet ne
 // peut jamais obtenir le bail sur IndexedDB — son onSnapshot ne répond
 // jamais, et au bout de 20s on tombe sur "La connexion prend trop longtemps".
+//
+// experimentalAutoDetectLongPolling : sur certains réseaux mobiles (opérateurs,
+// proxys, Wi-Fi à portail), la connexion temps réel (WebChannel) reste
+// « ouverte » sans jamais rien transmettre : l'appli met longtemps à s'ouvrir,
+// les commandes du site n'arrivent pas, et il faut couper/rétablir la
+// connexion pour que ça reparte. Avec cette option, Firestore détecte le blocage
+// au démarrage et bascule tout seul sur une connexion plus tolérante (long
+// polling). Sur un bon réseau rien ne change.
 const _db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  experimentalAutoDetectLongPolling: true,
 });
 
 export function getDB()          { return _db; }
