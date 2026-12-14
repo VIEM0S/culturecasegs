@@ -7,6 +7,7 @@ import { exportData } from "./data.js";
 import { getLocalSnapshot } from "./googleSheets.js";
 import { suggestMergedName, planMerge } from "./mergeModels.js";
 import DbSizeCard from "./DbSizeCard.jsx";
+import ArchiveCard from "./ArchiveCard.jsx";
 
 
 // ─── THEME TOGGLE ──────────────────────────────────────────────────────────
@@ -45,7 +46,7 @@ function ThemeToggle() {
   );
 }
 
-function SettingsPage({ data, onSave, onPersist, onSaveProduct, onMergeModels, confirm }) {
+function SettingsPage({ data, onSave, onPersist, onSaveProduct, onMergeModels, archive, onArchived, getData, confirm }) {
   const { settings } = data;
   const [tab, setTab] = useState("prices");
   const [backupLoading, setBackupLoading] = useState(false);
@@ -595,6 +596,7 @@ function SettingsPage({ data, onSave, onPersist, onSaveProduct, onMergeModels, c
       {tab === "backup" && (
         <div>
           <DbSizeCard data={data} />
+          <ArchiveCard data={data} archive={archive} getData={getData || (() => data)} onPersist={onPersist} onArchived={onArchived} confirm={confirm} />
           {/* ── Accès partenaire (viewer) ── */}
           <div className="card" style={{ marginBottom: 14 }}>
             <p className="section-label" style={{ marginBottom: 8 }}>👁️ Accès Iya Choua (lecture seule)</p>

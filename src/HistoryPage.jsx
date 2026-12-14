@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import Icon from "./Icon.jsx";
 import { toDateStr, fmtMoney, fmtDate } from "./utils.js";
 
-function HistoryPage({ data }) {
+function HistoryPage({ data, archive = null }) {
   const { sales, products } = data;
   const [search, setSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -47,6 +47,16 @@ function HistoryPage({ data }) {
       if (s.quartier && !groups[key].quartier) groups[key].quartier = s.quartier;
       groups[key].salesRaw.push(s);
     });
+    // Clients des ventes archivées : leurs totaux s'ajoutent (achats, dépense, dernière date) ;
+    // un client dont tous les achats sont archivés reste visible, avec son segment (VIP, inactif…).
+    Object.entries(archive?.clients?.clients || {}).forEach(([key, a]) => {
+      if (!groups[key]) groups[key] = { key, name: a.n || "", phone: a.p || "", quartier: a.q || "", salesRaw: [] };
+      const g = groups[key];
+      if (a.n && !g.name) g.name = a.n;
+      if (a.p && !g.phone) g.phone = a.p;
+      if (a.q && !g.quartier) g.quartier = a.q;
+      g.archived = a;
+    });
     return Object.values(groups).map(g => {
       // Regrouper les ventes par groupId → chaque "achat" peut contenir plusieurs lignes
       const purchaseMap = new Map();
@@ -56,10 +66,11 @@ function HistoryPage({ data }) {
         purchaseMap.get(gid).push(s);
       });
       const purchases = Array.from(purchaseMap.values()).sort((a, b) => new Date(b[0].date) - new Date(a[0].date));
-      const totalSpent = g.salesRaw.reduce((s, p) => s + (p.totalAfterDiscount ?? p.total), 0);
-      const lastDate   = g.salesRaw.map(p => p.date).sort().reverse()[0];
+      const arch = g.archived || { c: 0, a: 0, t: 0, d: "" };
+      const totalSpent = g.salesRaw.reduce((s, p) => s + (p.totalAfterDiscount ?? p.total), 0) + arch.t;
+      const lastDate   = [...g.salesRaw.map(p => p.date), arch.d].filter(Boolean).sort().reverse()[0];
       const daysSince  = lastDate ? Math.floor((Date.now() - new Date(lastDate)) / 86400000) : 999;
-      const nbPurchases = purchases.length;
+      const nbPurchases = purchases.length + arch.c;
 
       // ── Segmentation — 2 gammes : 3 500 FCFA (≤ iPhone 13 PM) et 5 000 FCFA (14→17 PM) ──
       // VIP       : ≥5 achats OU ≥25 000 FCFA (5 coques à 5 000 ou 6 à 3 500)
@@ -81,9 +92,9 @@ function HistoryPage({ data }) {
         segment = "regulier";
       }
 
-      return { ...g, purchases, totalSpent, lastDate, daysSince, segment };
+      return { ...g, purchases, totalSpent, lastDate, daysSince, segment, archivedPurchases: arch.c, archivedItems: arch.a };
     }).sort((a, b) => new Date(b.lastDate) - new Date(a.lastDate));
-  }, [sales]);
+  }, [sales, archive]);
 
   const [segmentFilter, setSegmentFilter] = useState("tous");
   const [expanded, setExpanded] = useState({});
@@ -192,7 +203,7 @@ function HistoryPage({ data }) {
                     {g.segment === "inactif" && <span style={{ fontSize: 11, padding: "2px 8px", borderRadius: 20, background: "#FCEBEB", color: "#A32D2D", fontWeight: 700 }}>😴 Inactif</span>}
                   </div>
                   <div style={{ display: "flex", gap: 12, marginTop: 4, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 12, color: "var(--text2)" }}>{g.purchases.length} achat{g.purchases.length > 1 ? "s" : ""} · {g.salesRaw.length} article{g.salesRaw.length > 1 ? "s" : ""}</span>
+                    <span style={{ fontSize: 12, color: "var(--text2)" }}>{g.purchases.length + g.archivedPurchases} achat{g.purchases.length + g.archivedPurchases > 1 ? "s" : ""} · {g.salesRaw.length + g.archivedItems} article{g.salesRaw.length + g.archivedItems > 1 ? "s" : ""}</span>
                     <span style={{ fontSize: 12, color: "var(--success)", fontWeight: 700 }}>{fmtMoney(g.totalSpent)}</span>
                     <span style={{ fontSize: 12, color: "var(--text2)" }}>Dernier : {fmtDate(g.lastDate)}</span>
                     {g.segment === "inactif" && (
@@ -264,6 +275,11 @@ function HistoryPage({ data }) {
                     </tbody>
                   </table>
                   </div>
+                  {g.archivedPurchases > 0 && (
+                    <p style={{ margin: 0, padding: "10px 18px", fontSize: 12, color: "var(--text2)" }}>
+                      + {g.archivedPurchases} achat{g.archivedPurchases > 1 ? "s" : ""} plus ancien{g.archivedPurchases > 1 ? "s" : ""} rangé{g.archivedPurchases > 1 ? "s" : ""} dans l'archive ({g.archivedItems} article{g.archivedItems > 1 ? "s" : ""}, {fmtMoney(g.archived.t)})
+                    </p>
+                  )}
                 </div>
               )}
             </div>

@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { exportData, importData, saveData } from "./data.js";
 import { maybeWeeklyBackup } from "./googleSheets.js";
 import { measureDataDocs } from "./docSize.js";
+import { useArchive } from "./useArchive.js";
 import { useDialog, useToast } from "./hooks.jsx";
 import { useAuth } from "./useAuth.js";
 import { useStockActions } from "./useStockActions.js";
@@ -108,6 +109,12 @@ function App() {
     if (!data || isViewer) return;
     maybeWeeklyBackup(data);
   }, [data, isViewer]);
+
+  // ── Archive des anciennes ventes : totaux rangés (rapports, historique clients) ──
+  const { archive, reloadArchive } = useArchive(!!data && !!authUser && !isViewer);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const getData = useCallback(() => dataRef.current, []);
 
   // ── Jauge de la base : prévient (une fois par session) quand un des deux
   // documents de données approche la limite Firestore de 1 Mo ───────────────
@@ -454,12 +461,12 @@ function App() {
               {(!isViewer || VIEWER_PAGES.includes(page)) && page === "products"  && <Products data={data} onSale={addSale} onDelete={deleteProduct} isViewer={isViewer} toast={toast} />}
               {!isViewer && page === "stock"     && <StockPage data={data} onMove={addMovement} isViewer={isViewer} />}
               {!isViewer && page === "sales"     && <SalesPage data={data} onSale={addSale} onCancel={cancelSale} onConfirmDelivery={confirmDelivery} onCancelPendingDelivery={cancelPendingDelivery} onEditPendingDelivery={editPendingDelivery} toast={toast} webOrders={webOrders} webOrderProcessing={webOrderProcessing} onValidateWebOrder={validateWebOrder} onRejectWebOrder={rejectWebOrder} onCancelWebOrderStatus={cancelWebOrderStatus} onAddPayment={addPayment} onExchangeSale={exchangeSale} />}
-              {!isViewer && page === "history"   && <HistoryPage data={data} />}
-              {!isViewer && page === "reports"   && <Reports data={data} />}
+              {!isViewer && page === "history"   && <HistoryPage data={data} archive={archive} />}
+              {!isViewer && page === "reports"   && <Reports data={data} archive={archive} />}
               {!isViewer && page === "blog"      && <BlogPage />}
               {!isViewer && page === "reviews"   && <ReviewsPage />}
               {!isViewer && page === "errors"    && <ErrorLogsPage />}
-              {!isViewer && page === "settings"  && <SettingsPage data={data} onSave={saveSettings} onSaveProduct={saveProduct} onPersist={persist} onMergeModels={mergeModels} confirm={confirm} />}
+              {!isViewer && page === "settings"  && <SettingsPage data={data} onSave={saveSettings} onSaveProduct={saveProduct} onPersist={persist} onMergeModels={mergeModels} archive={archive} onArchived={reloadArchive} getData={getData} confirm={confirm} />}
               </>}
             </Suspense>
           </div>

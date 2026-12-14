@@ -169,3 +169,16 @@ describe("hook mergeModels", () => {
     expect(persist).not.toHaveBeenCalled();
   });
 });
+
+describe("mergeModelsInData — alias des produits absorbés (pour l'archive)", () => {
+  it("enregistre ancien id → id conservé, et suit les chaînes", () => {
+    const products = [
+      { id: "k1", model: "iPhone 12", design: "Afro", stock: 1, price: 3500 },
+      { id: "a1", model: "iPhone 12 Pro", design: "Afro", stock: 2, price: 3500 },
+    ];
+    const base = { products, sales: [], pendingSales: [], movements: [], settings: { models: ["iPhone 12", "iPhone 12 Pro"], productAliases: { old0: "a1" } } };
+    const res = mergeModelsInData(base, { keep: "iPhone 12", absorb: "iPhone 12 Pro", newName: "iPhone 12 / 12 Pro" });
+    expect(res.error).toBeFalsy();
+    expect(res.data.settings.productAliases).toEqual({ a1: "k1", old0: "k1" });
+  });
+});

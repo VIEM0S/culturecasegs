@@ -114,8 +114,16 @@ export function mergeModelsInData(data, { keep, absorb, newName, price } = {}) {
   const finalPrice = applyPrice ? price : (modelPrices[keep] || modelPrices[absorb] || 0);
   if (finalPrice > 0) newPrices[name] = finalPrice;
 
+  // Anciens ids de produits absorbés → id conservé : l'archive (ventes rangées avant la fusion)
+  // garde les anciens ids, ce tableau permet de les rattacher au bon produit dans les totaux.
+  const productAliases = Object.fromEntries(
+    Object.entries(settings.productAliases || {}).map(([from, to]) => [from, idMap.get(to) ?? to]),
+  );
+  idMap.forEach((to, from) => { productAliases[from] = to; });
+
   const newSettings = {
     ...settings,
+    productAliases,
     models: Array.from(new Set([...models.filter((m) => m !== keep && m !== absorb), name])).sort(),
     modelAliases: aliases,
     priceSettings: { ...(settings.priceSettings || {}), modelPrices: newPrices },

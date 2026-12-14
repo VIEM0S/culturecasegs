@@ -16,6 +16,7 @@ import Icon from "./Icon.jsx";
 import { StatCard } from "./components.jsx";
 import { LOW_STOCK } from "./constants.js";
 import { fmtMoney, today } from "./utils.js";
+import { productTotals, grandTotals } from "./archive.js";
 
 // ── Tooltip personnalisé pour les graphiques ────────────────────────────────
 function CustomTooltip({ active, payload, label, formatter }) {
@@ -40,8 +41,11 @@ function CustomTooltip({ active, payload, label, formatter }) {
   );
 }
 
-const Reports = memo(function Reports({ data }) {
+const Reports = memo(function Reports({ data, archive = null }) {
   const { products, sales } = data;
+  // Ventes rangées par « Clôturer les anciennes ventes » : on ajoute leurs totaux (résumé), jamais le détail.
+  const archived = archive?.summary || null;
+  const aliases = data.settings?.productAliases;
 
   const productMap = useMemo(() => {
     const m = {};
@@ -52,12 +56,7 @@ const Reports = memo(function Reports({ data }) {
   }, [products]);
 
   const topProducts = useMemo(() => {
-    const totals = {};
-    sales.forEach((s) => {
-      totals[s.productId] = totals[s.productId] || { qty: 0, revenue: 0 };
-      totals[s.productId].qty += s.qty;
-      totals[s.productId].revenue += s.totalAfterDiscount ?? s.total;
-    });
+    const totals = productTotals(sales, archived, aliases);
     return Object.entries(totals)
       .map(([id, v]) => {
         const p = productMap[id];
@@ -70,24 +69,18 @@ const Reports = memo(function Reports({ data }) {
       })
       .sort((a, b) => b.qty - a.qty)
       .slice(0, 10);
-  }, [sales, productMap]);
+  }, [sales, productMap, archived, aliases]);
 
-  const totalRevenue = useMemo(
-    () => sales.reduce((s, v) => s + (v.totalAfterDiscount ?? v.total), 0),
-    [sales],
-  );
-  const totalDiscounts = useMemo(
-    () => sales.reduce((s, v) => s + (v.discountAmount || 0), 0),
-    [sales],
-  );
-  const totalUnits = useMemo(
-    () => sales.reduce((s, v) => s + v.qty, 0),
-    [sales],
-  );
+  const grand = useMemo(() => grandTotals(sales, archived), [sales, archived]);
+  const totalRevenue = grand.revenue;
+  const totalDiscounts = grand.discounts;
+  const totalUnits = grand.units;
+  const totalSalesCount = sales.length + (archived?.totals?.sales || 0);
 
   // ── Données pour le graphique CA par mois (12 derniers) ─────────────────
   const monthlyData = useMemo(() => {
     const map = {};
+    Object.entries(archived?.months || {}).forEach(([m, v]) => { map[m] = v.revenue; });
     sales.forEach((s) => {
       const m = s.date.slice(0, 7);
       map[m] = (map[m] || 0) + (s.totalAfterDiscount ?? s.total);
@@ -99,7 +92,7 @@ const Reports = memo(function Reports({ data }) {
         month: month.slice(5) + "/" + month.slice(2, 4), // ex: "01/25"
         revenue,
       }));
-  }, [sales]);
+  }, [sales, archived]);
 
   // ── Données pour le graphique top produits ───────────────────────────────
   const topChartData = useMemo(
@@ -199,13 +192,13 @@ const Reports = memo(function Reports({ data }) {
   return (
     <ReportsInner
       products={products}
-      sales={sales}
       topProducts={topProducts}
       topChartData={topChartData}
       monthlyData={monthlyData}
       totalRevenue={totalRevenue}
       totalDiscounts={totalDiscounts}
       totalUnits={totalUnits}
+      totalSalesCount={totalSalesCount}
       exportCSV={exportCSV}
       exportArchiveCSV={exportArchiveCSV}
       exportingArchive={exportingArchive}
@@ -217,13 +210,13 @@ const Reports = memo(function Reports({ data }) {
 
 function ReportsInner({
   products,
-  sales,
   topProducts,
   topChartData,
   monthlyData,
   totalRevenue,
   totalDiscounts,
   totalUnits,
+  totalSalesCount,
   exportCSV,
   exportArchiveCSV,
   exportingArchive,
@@ -289,7 +282,7 @@ function ReportsInner({
               value={totalUnits}
               color="var(--text)"
             />
-            <StatCard label="Nb ventes" value={sales.length} color="var(--info)" />
+            <StatCard label="Nb ventes" value={totalSalesCount} color="var(--info)" />
           </div>
           <div className="card">
             <p className="section-label" style={{ marginBottom: 12 }}>

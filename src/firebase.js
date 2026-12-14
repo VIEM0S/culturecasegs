@@ -2,7 +2,7 @@ import { initializeApp, getApps } from "firebase/app";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, getDocFromServer, setDoc, onSnapshot, writeBatch,
-  addDoc, collection,
+  addDoc, collection, getDocs,
 } from "firebase/firestore";
 import {
   getAuth,
@@ -76,4 +76,4 @@ export async function getViewerCode() {
   }
 }
 
-export { doc, getDoc, getDocFromServer, setDoc, onSnapshot, writeBatch, addDoc, collection };
+export { doc, getDoc, getDocFromServer, setDoc, onSnapshot, writeBatch, addDoc, collection, getDocs };
