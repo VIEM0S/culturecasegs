@@ -13,6 +13,18 @@ import {
   isMonthId, MAX_ARCHIVE_DOC_BYTES,
 } from "./archive.js";
 
+// Une écriture Firestore sur une connexion « ouverte mais morte » ne se termine
+// jamais (ni succès ni erreur) : sans limite de temps la clôture resterait suspendue.
+// Rien n'est retiré tant que tout n'est pas vérifié, donc s'arrêter est sans danger.
+export const IO_TIMEOUT_MS = 30_000;
+export function withTimeout(promise, label, ms = IO_TIMEOUT_MS) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Le serveur ne répond pas (${label}) — vérifie ta connexion et réessaie.`)), ms);
+  });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
 /** Accès réel à Firestore (collection `archive`). */
 export function firestoreIo() {
   const db = getDB();
@@ -66,7 +78,7 @@ export async function runArchive({ getData, persist, io = firestoreIo(), now = D
   const target = {};
   try {
     for (const [month, d] of Object.entries(built)) {
-      target[month] = mergeMonthDoc(await io.readMonth(month), d);
+      target[month] = mergeMonthDoc(await withTimeout(io.readMonth(month), `lecture ${month}`), d);
       const size = docBytes(`archive/${month}`, target[month]);
       if (size > MAX_ARCHIVE_DOC_BYTES || size > FIRESTORE_DOC_LIMIT) {
         return fail("prepare", `Le mois ${month} est trop gros pour un seul document (${Math.round(size / 1024)} Ko).`);
@@ -79,7 +91,7 @@ export async function runArchive({ getData, persist, io = firestoreIo(), now = D
     let n = 0;
     for (const [month, d] of Object.entries(target)) {
       onStep(`Écriture ${++n}/${Object.keys(target).length}…`);
-      await io.writeDoc(month, d);
+      await withTimeout(io.writeDoc(month, d), `écriture ${month}`);
     }
   } catch (e) { return fail("write", e); }
 
@@ -87,7 +99,7 @@ export async function runArchive({ getData, persist, io = firestoreIo(), now = D
   onStep("Vérification…");
   try {
     const readBack = {};
-    for (const month of Object.keys(target)) readBack[month] = await io.readMonth(month);
+    for (const month of Object.keys(target)) readBack[month] = await withTimeout(io.readMonth(month), `relecture ${month}`);
     const missing = findMissing(target, readBack);
     if (missing.length) return fail("verify", "Vérification échouée : " + missing.slice(0, 3).join(" ; "));
   } catch (e) { return fail("verify", e); }
@@ -96,9 +108,9 @@ export async function runArchive({ getData, persist, io = firestoreIo(), now = D
   onStep("Mise à jour des totaux…");
   let derived;
   try {
-    derived = rebuildDerived(await io.listMonthDocs());
-    await io.writeDoc("_summary", derived.summary);
-    await io.writeDoc("_clients", derived.clients);
+    derived = rebuildDerived(await withTimeout(io.listMonthDocs(), "liste de l'archive"));
+    await withTimeout(io.writeDoc("_summary", derived.summary), "écriture des totaux");
+    await withTimeout(io.writeDoc("_clients", derived.clients), "écriture des clients");
   } catch (e) { return fail("derived", e); }
 
   // 5. Seulement maintenant : retirer du vivant (par id, sur les données les plus récentes)

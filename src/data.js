@@ -91,6 +91,10 @@ export async function saveData(data) {
 // data/main contiendrait encore l'ancien format complet.
 export function subscribeToData(onUpdate, { admin = false } = {}) {
   const db = getDB();
+  // includeMetadataChanges : être aussi prévenu quand le serveur CONFIRME nos écritures
+  // (hasPendingWrites repasse à false) — sans ça l'indicateur « écriture en attente »
+  // resterait coincé et une modification venue d'un autre appareil serait ignorée à tort.
+  const META = { includeMetadataChanges: true };
 
   // Cache local des chunks déjà reçus
   const chunkCache = new Map(); // index → items[]
@@ -98,6 +102,10 @@ export function subscribeToData(onUpdate, { admin = false } = {}) {
   let privCache; // undefined = pas encore reçu · null = document absent
   let chunkUnsubs = [];
   let currentChunkCount = 0;
+  // Sources dont l'état affiché contient des écritures locales pas encore
+  // confirmées par le serveur (snap.metadata.hasPendingWrites).
+  const pendingSrc = new Set();
+  const track = (key, snap) => { if (snap.metadata?.hasPendingWrites) pendingSrc.add(key); else pendingSrc.delete(key); };
 
   // Recomposer et émettre la donnée complète dès qu'un chunk ou main change
   function emit() {
@@ -119,7 +127,8 @@ export function subscribeToData(onUpdate, { admin = false } = {}) {
     } else {
       base = toPublicData(mainCache);
     }
-    rehydrateImages({ ...base, products: allProducts }).then(onUpdate);
+    const meta = { pendingWrites: pendingSrc.size > 0 };
+    rehydrateImages({ ...base, products: allProducts }).then((full) => onUpdate(full, meta));
   }
 
   // (Re)poser les listeners sur les chunks quand chunkCount change
@@ -128,6 +137,7 @@ export function subscribeToData(onUpdate, { admin = false } = {}) {
     chunkUnsubs.forEach(u => u());
     chunkUnsubs = [];
     chunkCache.clear();
+    [...pendingSrc].filter((k) => k.startsWith("chunk")).forEach((k) => pendingSrc.delete(k));
     currentChunkCount = count;
 
     if (count === 0) {
@@ -137,7 +147,8 @@ export function subscribeToData(onUpdate, { admin = false } = {}) {
 
     for (let i = 0; i < count; i++) {
       const idx = i;
-      const unsub = onSnapshot(doc(db, "data", `products_${idx}`), snap => {
+      const unsub = onSnapshot(doc(db, "data", `products_${idx}`), META, snap => {
+        track("chunk" + idx, snap);
         chunkCache.set(idx, snap.exists() ? snap.data().items : []);
         // N'émettre que si tous les chunks sont arrivés (premier chargement)
         if (chunkCache.size === count) emit();
@@ -149,8 +160,9 @@ export function subscribeToData(onUpdate, { admin = false } = {}) {
   }
 
   // Listener principal sur "main"
-  const unsubMain = onSnapshot(doc(db, "data", "main"), snap => {
+  const unsubMain = onSnapshot(doc(db, "data", "main"), META, snap => {
     if (!snap.exists()) return;
+    track("main", snap);
     const data = snap.data();
     const newCount = data._chunkCount ?? 0;
     mainCache = data;
@@ -168,7 +180,8 @@ export function subscribeToData(onUpdate, { admin = false } = {}) {
 
   // Listener sur le document privé (admin uniquement)
   const unsubPriv = admin
-    ? onSnapshot(doc(db, "private", "main"), snap => {
+    ? onSnapshot(doc(db, "private", "main"), META, snap => {
+        track("private", snap);
         privCache = snap.exists() ? snap.data() : null;
         emit();
       }, err => {

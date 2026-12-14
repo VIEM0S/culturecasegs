@@ -4,7 +4,7 @@ vi.mock("../firebase.js", () => ({
   getDB: () => ({}), doc: vi.fn(), getDocFromServer: vi.fn(), getDocs: vi.fn(), setDoc: vi.fn(), collection: vi.fn(),
 }));
 
-import { runArchive, loadArchiveDerived } from "../archiveStore.js";
+import { runArchive, loadArchiveDerived, withTimeout } from "../archiveStore.js";
 import { planArchive } from "../archive.js";
 
 const NOW = Date.parse("2027-06-14T10:00:00Z");
@@ -171,5 +171,31 @@ describe("cohérence plan / exécution", () => {
     await t.run();
     expect(data.sales.length - t.get().sales.length).toBe(plan.sales.length);
     expect(data.movements.length - t.get().movements.length).toBe(plan.movements.length);
+  });
+});
+
+describe("connexion morte (réponse qui ne vient jamais)", () => {
+  it("withTimeout : échoue au bout du délai avec un message clair", async () => {
+    vi.useFakeTimers();
+    const p = withTimeout(new Promise(() => {}), "écriture 2025-01", 1000);
+    const caught = p.catch((e) => e.message);
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(await caught).toMatch(/Le serveur ne répond pas \(écriture 2025-01\)/);
+    vi.useRealTimers();
+  });
+
+  it("une écriture suspendue ne bloque pas la clôture et rien n'est retiré", async () => {
+    vi.useFakeTimers();
+    const io = fakeIo();
+    io.writeDoc = () => new Promise(() => {});     // le serveur ne répond jamais
+    const t = setup(io);
+    const run = t.run();
+    await vi.advanceTimersByTimeAsync(31_000);
+    const r = await run;
+    vi.useRealTimers();
+    expect(r).toMatchObject({ ok: false, step: "write" });
+    expect(r.error).toMatch(/ne répond pas/);
+    expect(t.persist).not.toHaveBeenCalled();
+    expect(t.get().sales).toHaveLength(3);
   });
 });

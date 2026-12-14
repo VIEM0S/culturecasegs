@@ -3,6 +3,8 @@ import { exportData, importData, saveData } from "./data.js";
 import { maybeWeeklyBackup } from "./googleSheets.js";
 import { measureDataDocs } from "./docSize.js";
 import { useArchive } from "./useArchive.js";
+import { useSaveTracker } from "./useSaveTracker.js";
+import UnsentBanner from "./UnsentBanner.jsx";
 import { useDialog, useToast } from "./hooks.jsx";
 import { useAuth } from "./useAuth.js";
 import { useStockActions } from "./useStockActions.js";
@@ -49,37 +51,27 @@ function App() {
   } = useAuth({ toast, setSyncStatus, setData, setLoading });
 
   // ── Persist : sauvegarde optimiste + sync Firestore ──────────────────────
-  // Avec persistentLocalCache(), batch.commit() résout immédiatement même
-  // hors ligne (écriture mise en file d'attente localement). On inspecte
-  // navigator.onLine pour afficher le bon statut dans l'UI.
-  const slowToastShown = useRef(false);
+  // batch.commit() ne se termine qu'une fois l'écriture CONFIRMÉE par le
+  // serveur (hors ligne ou connexion bloquée : elle reste en attente, gardée dans
+  // le cache du téléphone). useSaveTracker affiche alors un bandeau, et
+  // useAuth/syncGuard n'ignorent plus les nouveautés du serveur pendant ce temps.
+  const { unsent, track } = useSaveTracker();
+  const shownSync = unsent > 0 ? "offline" : syncStatus; // « En attente » tant qu'une opération n'est pas confirmée
   const persist = useCallback((newData) => {
-    _localUpdate.current = true;
+    _localUpdate.current = Date.now();
     setData(newData);
     setSyncStatus(navigator.onLine ? "syncing" : "offline");
-    // Connexion « ouverte mais morte » (réseau mobile instable) : Firestore ne
-    // renvoie ni succès ni erreur, la sauvegarde reste en attente sans que rien
-    // ne le montre. Au bout de 8 s on le dit, une seule fois (données gardées
-    // sur le téléphone, envoyées dès que la connexion repart).
-    const slow = setTimeout(() => {
-      setSyncStatus("offline");
-      if (navigator.onLine && !slowToastShown.current) {
-        slowToastShown.current = true;
-        toast("⏳ Connexion lente : ta dernière opération est gardée sur le téléphone et sera envoyée dès que le réseau repart.", "info");
-      }
-    }, 8000);
-    saveData(newData)
+    const saving = saveData(newData);
+    track(saving); // bandeau si l'opération reste plus de 3 s sans confirmation du serveur
+    saving
       .then(() => {
-        slowToastShown.current = false;
         setSyncStatus(navigator.onLine ? "ok" : "offline");
       })
       .catch(() => {
-        _localUpdate.current = false;
         setSyncStatus("offline");
         toast("❌ Erreur de synchronisation — données sauvegardées localement.", "error");
-      })
-      .finally(() => { clearTimeout(slow); setTimeout(() => { _localUpdate.current = false; }, 2000); });
-  }, [setSyncStatus, toast, _localUpdate]);
+      });
+  }, [setSyncStatus, toast, _localUpdate, track]);
 
   // ── Actions métier ───────────────────────────────────────────────────────
   const {
@@ -425,7 +417,7 @@ function App() {
               className="sync-dot"
               style={{
                 width: 8, height: 8, borderRadius: "50%", flexShrink: 0,
-                background: syncStatus === "ok" ? "var(--success)" : syncStatus === "offline" ? "var(--warn)" : "var(--text2)",
+                background: shownSync === "ok" ? "var(--success)" : shownSync === "offline" ? "var(--warn)" : "var(--text2)",
               }}
             />
 
@@ -435,13 +427,13 @@ function App() {
                 style={{
                   display: "flex", alignItems: "center", gap: 4,
                   fontSize: 11, fontWeight: 600,
-                  color: syncStatus === "ok" ? "var(--success)" : syncStatus === "offline" ? "var(--warn)" : "var(--text2)",
-                  background: syncStatus === "ok" ? "rgba(34,197,94,0.1)" : syncStatus === "offline" ? "rgba(245,158,11,0.1)" : "rgba(255,255,255,0.05)",
+                  color: shownSync === "ok" ? "var(--success)" : shownSync === "offline" ? "var(--warn)" : "var(--text2)",
+                  background: shownSync === "ok" ? "rgba(34,197,94,0.1)" : shownSync === "offline" ? "rgba(245,158,11,0.1)" : "rgba(255,255,255,0.05)",
                   padding: "3px 8px", borderRadius: 20,
                 }}
               >
                 <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor", display: "inline-block" }} />
-                {syncStatus === "ok" ? "Sync" : syncStatus === "offline" ? "En attente" : "…"}
+                {shownSync === "ok" ? "Sync" : shownSync === "offline" ? "En attente" : "…"}
               </span>
 
               <span style={{ fontSize: 11.5, color: "var(--text2)" }}>{todayDisplay()}</span>
@@ -465,6 +457,7 @@ function App() {
           </div>
 
           <div className="content" onTouchStart={handleContentTouchStart} onTouchEnd={handleContentTouchEnd}>
+            {!isViewer && <UnsentBanner count={unsent} />}
             <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: "var(--text2)", fontSize: 13 }}>Chargement…</div>}>
               {!data && <div style={{ padding: 40, textAlign: "center", color: "var(--text2)", fontSize: 13 }}>Chargement des données…</div>}
               {data && <>

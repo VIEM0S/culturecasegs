@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { onAuthChange, signOut, signInAsViewer } from "./firebase.js";
 import { subscribeToData, migrateLegacyIfNeeded } from "./data.js";
+import { shouldApplyRemote } from "./syncGuard.js";
 
 // ── Hook : gestion de l'authentification + mode viewer ──────────────────────
 export function useAuth({ toast, setSyncStatus, setData, setLoading }) {
@@ -10,7 +11,7 @@ export function useAuth({ toast, setSyncStatus, setData, setLoading }) {
 
   const unsubData      = useRef(null);
   const isFirstLoad    = useRef(true);
-  const _localUpdate   = useRef(false);
+  const _localUpdate   = useRef(0); // horodatage de la dernière sauvegarde locale (0 = aucune)
   const migrationTried = useRef(false);
 
   // ── Listener Firebase Auth + PWA events ──────────────────────────────────
@@ -35,7 +36,7 @@ export function useAuth({ toast, setSyncStatus, setData, setLoading }) {
           // Compte email = admin (reçoit aussi le doc privé avec les ventes
           // complètes). Compte anonyme (partenaire) = données anonymisées.
           const isAdminUser = !user.isAnonymous;
-          const unsub = subscribeToData((freshData) => {
+          const unsub = subscribeToData((freshData, meta) => {
             if (!mounted) return;
             if (isFirstLoad.current) {
               isFirstLoad.current = false;
@@ -53,7 +54,7 @@ export function useAuth({ toast, setSyncStatus, setData, setLoading }) {
               }
               return;
             }
-            if (_localUpdate.current) return;
+            if (!shouldApplyRemote({ pendingWrites: meta?.pendingWrites, lastLocalWriteAt: _localUpdate.current })) return;
             setData(freshData);
             setSyncStatus("ok");
           }, { admin: isAdminUser });
