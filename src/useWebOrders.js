@@ -208,6 +208,8 @@ export function useWebOrders({ data, addSale, toast, enabled = true }) {
   const [processing, setProcessing] = useState({}); // { [orderId]: true }
   const firstSnapshot = useRef(true);
   const knownIds = useRef(new Set());
+  const inFlight = useRef(new Set());       // validations en cours (anti double clic)
+  const salesRecorded = useRef(new Set());  // ventes déjà enregistrées, commande pas encore marquée « acceptée »
 
   useEffect(() => {
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
@@ -323,16 +325,30 @@ export function useWebOrders({ data, addSale, toast, enabled = true }) {
   const resolveOrder = useCallback((order) => resolveOrderItems(order, data?.products || [], data?.settings?.designs || [], data?.settings?.modelAliases || {}), [data]);
 
   const validateWebOrder = useCallback(async (order) => {
-    const { items, error } = resolveOrder(order);
-    if (error) {
-      toast?.("❌ " + error, "error");
-      return false;
+    // Double clic / double tap : l'état `processing` n'est visible qu'au rendu
+    // suivant, un 2e appel dans la même frame enregistrerait la vente deux fois.
+    if (inFlight.current.has(order.id)) return false;
+
+    // Si une tentative précédente a déjà enregistré la vente (stock déduit) mais
+    // n'a pas pu marquer la commande « acceptée » (erreur réseau/permission), on
+    // ne la refait PAS : on réessaie seulement de marquer la commande, sinon un
+    // « réessaie » créerait une vente en double et déduirait le stock deux fois.
+    const alreadyRecorded = salesRecorded.current.has(order.id);
+    let items;
+    if (!alreadyRecorded) {
+      const res = resolveOrder(order);
+      if (res.error) {
+        toast?.("❌ " + res.error, "error");
+        return false;
+      }
+      items = res.items;
     }
 
+    inFlight.current.add(order.id);
     setProcessing((p) => ({ ...p, [order.id]: true }));
     const groupId = uid();
     const saleDate = today();
-    const newSales = items.map(({ prod, qty }) => ({
+    const newSales = (items || []).map(({ prod, qty }) => ({
       id: uid(), groupId, date: saleDate,
       webOrderId: order.id, // relie la vente à sa commande site d'origine —
       // permet de reporter une annulation faite après coup (ex. livraison
@@ -354,7 +370,10 @@ export function useWebOrders({ data, addSale, toast, enabled = true }) {
     }));
 
     try {
-      addSale(newSales);
+      if (!alreadyRecorded) {
+        addSale(newSales);
+        salesRecorded.current.add(order.id);
+      }
       await updateDoc(doc(getDB(), "webOrders", order.id), {
         status: "accepted",
         acceptedAt: serverTimestamp(),
@@ -365,12 +384,14 @@ export function useWebOrders({ data, addSale, toast, enabled = true }) {
           : "✅ Commande validée — vente enregistrée.",
         "success",
       );
+      salesRecorded.current.delete(order.id); // commande acceptée : plus rien à rattraper
       return true;
     } catch (e) {
       console.error("[CultureCase] Erreur validation commande site:", e);
       toast?.("❌ Erreur lors de la validation — réessaie.", "error");
       return false;
     } finally {
+      inFlight.current.delete(order.id);
       setProcessing((p) => { const np = { ...p }; delete np[order.id]; return np; });
     }
   }, [addSale, resolveOrder, toast]);

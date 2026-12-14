@@ -13,6 +13,7 @@ function StockPage({ data, onMove, isViewer = false }) {
   const [lines, setLines] = useState([{ id: uid(), productId: "", qty: "", _model: "", _checkedDesigns: [], _designQtys: {} }]);
   const [filterType, setFilterType] = useState("");
   const [search, setSearch] = useState("");
+  const [shown, setShown] = useState(100); // l'historique grossit sans fin : on n'affiche que les plus récents
   const [errors, setErrors] = useState({});
   const reasons = { in: ["Approvisionnement", "Retour client", "Correction"], out: ["Vente", "Échantillon", "Casse", "Correction"] };
 
@@ -96,8 +97,8 @@ function StockPage({ data, onMove, isViewer = false }) {
         {!isViewer && <button className="btn btn-primary btn-sm" onClick={() => { setModal(true); setErrors({}); }}><Icon name="plus" size={14} /> Nouveau mouvement</button>}
       </div>
       <div className="filter-row">
-        <input className="input" placeholder="Rechercher produit..." value={search} onChange={e => setSearch(e.target.value)} style={{ flex: 2 }} />
-        <select className="input" style={{ flex: 1 }} value={filterType} onChange={e => setFilterType(e.target.value)}>
+        <input className="input" placeholder="Rechercher produit..." value={search} onChange={e => { setSearch(e.target.value); setShown(100); }} style={{ flex: 2 }} />
+        <select className="input" style={{ flex: 1 }} value={filterType} onChange={e => { setFilterType(e.target.value); setShown(100); }}>
           <option value="">Tous</option>
           <option value="in">Entrées</option>
           <option value="out">Sorties</option>
@@ -109,7 +110,7 @@ function StockPage({ data, onMove, isViewer = false }) {
             <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Produit</th><th scope="col">Qté</th><th scope="col">Raison</th><th scope="col">Note</th></tr></thead>
             <tbody>
               {filtered.length === 0 && <tr><td colSpan={6} className="empty">Aucun mouvement</td></tr>}
-              {filtered.map(m => (
+              {filtered.slice(0, shown).map(m => (
                 <tr key={m.id}>
                   <td style={{ color: "var(--text2)", fontSize: 12 }}>{fmtDate(m.date)}</td>
                   <td>
@@ -127,6 +128,13 @@ function StockPage({ data, onMove, isViewer = false }) {
           </table>
         </div>
       </div>
+      {filtered.length > shown && (
+        <div style={{ textAlign: "center", marginTop: 12 }}>
+          <button className="btn btn-outline btn-sm" onClick={() => setShown(n => n + 100)}>
+            Afficher plus ({filtered.length - shown} mouvement{filtered.length - shown > 1 ? "s" : ""} restant{filtered.length - shown > 1 ? "s" : ""})
+          </button>
+        </div>
+      )}
 
       {modal && (
         <Modal title="Mouvement de stock" onClose={() => { setModal(false); setErrors({}); setLines([{ id: uid(), productId: "", qty: "", _model: "", _checkedDesigns: [], _designQtys: {} }]); }} footer={<>
