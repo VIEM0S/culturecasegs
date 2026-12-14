@@ -71,7 +71,7 @@ function App() {
     saveProduct, deleteProduct,
     addMovement, addSale, cancelSale, exchangeSale,
     confirmDelivery, cancelPendingDelivery, editPendingDelivery,
-    saveSettings, addPayment,
+    saveSettings, addPayment, mergeModels,
   } = useStockActions({ data, persist, confirm });
 
   // ── Commandes passées sur le site public, en attente de validation ───────
@@ -441,7 +441,7 @@ function App() {
               {!isViewer && page === "blog"      && <BlogPage />}
               {!isViewer && page === "reviews"   && <ReviewsPage />}
               {!isViewer && page === "errors"    && <ErrorLogsPage />}
-              {!isViewer && page === "settings"  && <SettingsPage data={data} onSave={saveSettings} onSaveProduct={saveProduct} onPersist={persist} confirm={confirm} />}
+              {!isViewer && page === "settings"  && <SettingsPage data={data} onSave={saveSettings} onSaveProduct={saveProduct} onPersist={persist} onMergeModels={mergeModels} confirm={confirm} />}
               </>}
             </Suspense>
           </div>

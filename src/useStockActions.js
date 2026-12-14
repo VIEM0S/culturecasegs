@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { uid } from "./utils.js";
+import { mergeModelsInData } from "./mergeModels.js";
 import {
   sheetAddSales, sheetCancelSales,
   sheetAddMovements, sheetSyncProducts,
@@ -374,6 +375,18 @@ export function useStockActions({ data, persist, confirm }) {
     persist({ ...data, settings: newSettings, products });
   }, [data, persist, confirm]);
 
+  // ── Fusion de deux modèles (même coque, un seul stock) ────────────────────
+  // `opts.settings` : les réglages en cours d'édition dans la page Réglages
+  // (modifs pas encore enregistrées) — ils servent de base pour ne rien perdre.
+  const mergeModels = useCallback((opts) => {
+    const base = opts?.settings ? { ...data, settings: opts.settings } : data;
+    const res = mergeModelsInData(base, opts);
+    if (res.error) return { error: res.error };
+    persist(res.data);
+    sheetSyncProducts(res.data.products);
+    return { error: null, settings: res.data.settings, summary: res.summary };
+  }, [data, persist]);
+
   // ── Migration one-shot : groupId sur les anciennes ventes ─────────────────
   useEffect(() => {
     if (!data?.sales) return;
@@ -426,6 +439,6 @@ export function useStockActions({ data, persist, confirm }) {
     saveProduct, deleteProduct, addMovement,
     addSale, cancelSale, exchangeSale,
     confirmDelivery, cancelPendingDelivery, editPendingDelivery,
-    saveSettings, addPayment,
+    saveSettings, addPayment, mergeModels,
   };
 }

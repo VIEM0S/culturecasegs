@@ -5,6 +5,7 @@ import { Modal, DesignThumb } from "./components.jsx";
 import { uid, sanitize } from "./utils.js";
 import { exportData } from "./data.js";
 import { getLocalSnapshot } from "./googleSheets.js";
+import { suggestMergedName, planMerge } from "./mergeModels.js";
 
 
 // ─── THEME TOGGLE ──────────────────────────────────────────────────────────
@@ -43,7 +44,7 @@ function ThemeToggle() {
   );
 }
 
-function SettingsPage({ data, onSave, onPersist, onSaveProduct, confirm }) {
+function SettingsPage({ data, onSave, onPersist, onSaveProduct, onMergeModels, confirm }) {
   const { settings } = data;
   const [tab, setTab] = useState("prices");
   const [backupLoading, setBackupLoading] = useState(false);
@@ -183,6 +184,37 @@ function SettingsPage({ data, onSave, onPersist, onSaveProduct, confirm }) {
     setSaveDesignsNow(true);
   };
 
+  // ── Fusion de deux modèles (même coque, un seul stock) ──
+  const [mergeForm, setMergeForm] = useState(null); // { keep, absorb, name, nameEdited, price }
+  const [mergeError, setMergeError] = useState("");
+  const [mergeDone, setMergeDone] = useState("");
+
+  const modelPrice = (m) => localSettings.priceSettings?.modelPrices?.[m] || 0;
+  const openMerge = () => {
+    const [a, b] = localSettings.models;
+    setMergeError(""); setMergeDone("");
+    setMergeForm({ keep: a || "", absorb: b || "", name: suggestMergedName(a, b), nameEdited: false, price: String(Math.max(modelPrice(a), modelPrice(b)) || "") });
+  };
+  const changeMerge = (patch) => setMergeForm(f => {
+    const n = { ...f, ...patch };
+    if (!n.nameEdited && ("keep" in patch || "absorb" in patch)) n.name = suggestMergedName(n.keep, n.absorb);
+    if ("keep" in patch || "absorb" in patch) n.price = String(Math.max(modelPrice(n.keep), modelPrice(n.absorb)) || "");
+    return n;
+  });
+  const submitMerge = () => {
+    const { keep, absorb, name, price } = mergeForm;
+    const pricesDiffer = modelPrice(keep) !== modelPrice(absorb);
+    const res = onMergeModels({
+      keep, absorb, newName: name,
+      price: pricesDiffer ? parseInt(price) || null : null,
+      settings: localSettings,
+    });
+    if (res.error) { setMergeError(res.error); return; }
+    setLocalSettings(res.settings);
+    setMergeDone(`✓ « ${res.summary.name} » : ${res.summary.shared} design(s) regroupé(s) (+${res.summary.stockMerged} en stock), ${res.summary.moved} déplacé(s).`);
+    setMergeForm(null);
+  };
+
   // ── Designs ──
   const emptyNewDesign = { id: "", name: "", image: "" };
   const [newDesign, setNewDesign] = useState(emptyNewDesign);
@@ -315,6 +347,59 @@ function SettingsPage({ data, onSave, onPersist, onSaveProduct, confirm }) {
         </Modal>
       )}
 
+      {/* Merge Models Modal */}
+      {mergeForm && (() => {
+        const { keep, absorb, name, price } = mergeForm;
+        const plan = keep && absorb && keep !== absorb ? planMerge(data.products, keep, absorb) : null;
+        const pricesDiffer = modelPrice(keep) !== modelPrice(absorb);
+        const stockMoved = plan ? plan.shared.reduce((s, x) => s + (x.absorb.stock || 0), 0) : 0;
+        const invalid = !plan || !name.trim() || (pricesDiffer && !(parseInt(price) > 0));
+        return (
+          <Modal title="Fusionner deux modèles" onClose={() => setMergeForm(null)}
+            footer={<>
+              <button className="btn btn-outline btn-sm" onClick={() => setMergeForm(null)}>Annuler</button>
+              <button className="btn btn-primary btn-sm" onClick={submitMerge} disabled={invalid}>Fusionner</button>
+            </>}
+          >
+            <p style={{ fontSize: 12, color: "var(--text2)", marginBottom: 14 }}>
+              Pour deux téléphones qui prennent la même coque : un seul modèle, un seul stock. Les stocks des designs en commun sont additionnés, l'historique des ventes est conservé.
+            </p>
+            <div className="form-group">
+              <label className="form-label">Premier modèle</label>
+              <select className="input" value={keep} onChange={e => changeMerge({ keep: e.target.value })}>
+                {localSettings.models.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Second modèle</label>
+              <select className="input" value={absorb} onChange={e => changeMerge({ absorb: e.target.value })}>
+                {localSettings.models.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </div>
+            <div className="form-group">
+              <label className="form-label">Nom du modèle fusionné</label>
+              <input className="input" value={name} onChange={e => changeMerge({ name: e.target.value, nameEdited: true })} />
+            </div>
+            {pricesDiffer && (
+              <div className="form-group">
+                <label className="form-label">Prix (FCFA) — les deux modèles n'avaient pas le même prix ({modelPrice(keep).toLocaleString("fr-FR")} / {modelPrice(absorb).toLocaleString("fr-FR")})</label>
+                <input className="input" type="number" min="1" value={price} onChange={e => changeMerge({ price: e.target.value })} />
+                <p style={{ fontSize: 11.5, color: "var(--text2)", marginTop: 4 }}>Ce prix sera appliqué à tous les produits du modèle fusionné.</p>
+              </div>
+            )}
+            {keep === absorb && <p style={{ fontSize: 12, color: "var(--danger)" }}>Choisis deux modèles différents.</p>}
+            {plan && (
+              <div className="alert" style={{ fontSize: 12.5, lineHeight: 1.6 }}>
+                <strong>{plan.shared.length}</strong> design(s) en commun → stocks additionnés (+{stockMoved} unité(s) sur le premier modèle).<br />
+                <strong>{plan.moved.length}</strong> design(s) seulement dans « {absorb} » → rattachés au modèle fusionné.<br />
+                Les anciens noms resteront reconnus pour les commandes du site. Cette fusion n'est pas annulable : un backup juste avant est recommandé (onglet Backup).
+              </div>
+            )}
+            {mergeError && <p style={{ fontSize: 12, color: "var(--danger)", marginTop: 8 }}>{mergeError}</p>}
+          </Modal>
+        );
+      })()}
+
       {/* Edit Design Modal */}
       {editingDesign && (
         <Modal title="Modifier le design" onClose={() => setEditingDesign(null)}
@@ -406,6 +491,12 @@ function SettingsPage({ data, onSave, onPersist, onSaveProduct, confirm }) {
         <div className="card">
           <p className="section-label" style={{ marginBottom: 4 }}>Modèles de téléphone ({localSettings.models.length})</p>
           <p style={{ fontSize: 12, color: "var(--text2)", marginBottom: 16 }}>Ajoutez, modifiez ou supprimez n'importe quel modèle.</p>
+          {mergeDone && <div className="alert alert-success" style={{ marginBottom: 14 }}>{mergeDone}</div>}
+          {onMergeModels && localSettings.models.length > 1 && (
+            <button className="btn btn-outline btn-sm" style={{ marginBottom: 14 }} onClick={openMerge}>
+              <Icon name="smartphone" size={13} /> Fusionner deux modèles (même coque)
+            </button>
+          )}
           <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
             <input
               className="input"
