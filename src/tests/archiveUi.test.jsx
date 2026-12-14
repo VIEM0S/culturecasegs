@@ -109,3 +109,22 @@ describe("Reports avec archive", () => {
     expect(stat("CA net total").replace(/\D/g, "")).toBe("3500");
   });
 });
+
+describe("ArchiveCard — libellé de la période", () => {
+  const two = { ...withOld, sales: [sale("a", "2020-01-10T00:00:00Z"), sale("c", "2020-03-10T00:00:00Z")] };
+  it("un seul mois : « mai », sans flèche ni « de … à »", async () => {
+    const confirm = vi.fn(async () => false);
+    render(<ArchiveCard data={withOld} archive={null} getData={() => withOld} onPersist={() => {}} confirm={confirm} />);
+    expect(screen.getByText(/paiement\(s\) — janv\. 2020\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Clôturer/ }));
+    expect(confirm.mock.calls[0][0]).toMatch(/\(janv\. 2020\) \?/);
+    expect(confirm.mock.calls[0][0]).not.toMatch(/→/);
+  });
+  it("plusieurs mois : début → fin", () => {
+    const confirm = vi.fn(async () => false);
+    render(<ArchiveCard data={two} archive={null} getData={() => two} onPersist={() => {}} confirm={confirm} />);
+    expect(screen.getByText(/de janv\. 2020 à mars 2020/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Clôturer/ }));
+    expect(confirm.mock.calls[0][0]).toMatch(/\(janv\. 2020 → mars 2020\) \?/);
+  });
+});

@@ -10,6 +10,9 @@ import { fmtMoney } from "./utils.js";
 
 const MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const monthLabel = (m) => `${MONTHS_FR[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+// « mai 2026 » s'il n'y a qu'un mois, sinon « mai 2026 → juil. 2026 »
+const monthRange = (months) =>
+  months.length === 1 ? monthLabel(months[0]) : `${monthLabel(months[0])} → ${monthLabel(months[months.length - 1])}`;
 
 export default function ArchiveCard({ data, archive, getData, onPersist, onArchived, confirm }) {
   const [busy, setBusy] = useState("");
@@ -20,7 +23,7 @@ export default function ArchiveCard({ data, archive, getData, onPersist, onArchi
   const run = async () => {
     const ok = await confirm(
       `Ranger dans l'archive ${plan.sales.length} vente(s), ${plan.movements.length} mouvement(s) et ${plan.payments.length} paiement(s) `
-      + `(${monthLabel(plan.months[0])} → ${monthLabel(plan.months[plan.months.length - 1])}) ?\n\n`
+      + `(${monthRange(plan.months)}) ?\n\n`
       + "Une sauvegarde complète va d'abord être téléchargée. Rien n'est supprimé : tout est copié, vérifié, puis seulement ensuite retiré de la liste active. "
       + "Les totaux (CA, top produits, clients) restent comptés.",
     );
@@ -50,7 +53,7 @@ export default function ArchiveCard({ data, archive, getData, onPersist, onArchi
       ) : (
         <p style={{ fontSize: 13, marginBottom: 12 }}>
           Prêt à ranger : <strong>{plan.sales.length}</strong> vente(s), <strong>{plan.movements.length}</strong> mouvement(s),{" "}
-          <strong>{plan.payments.length}</strong> paiement(s) — de {monthLabel(plan.months[0])} à {monthLabel(plan.months[plan.months.length - 1])}.
+          <strong>{plan.payments.length}</strong> paiement(s) — {plan.months.length === 1 ? monthLabel(plan.months[0]) : `de ${monthLabel(plan.months[0])} à ${monthLabel(plan.months[plan.months.length - 1])}`}.
         </p>
       )}
 
