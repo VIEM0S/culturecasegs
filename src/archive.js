@@ -1,7 +1,7 @@
 // Archivage des anciennes ventes (Phase 1 du plan d'archivage).
 //
 // Pourquoi : toutes les ventes / mouvements / paiements vivent dans deux
-// documents Firestore limités à 1 Mo (voir docSize.js). On garde 12 mois
+// documents Firestore limités à 1 Mo (voir docSize.js). On garde 6 mois
 // « vivants » et on range le reste, mois par mois, dans `archive/YYYY-MM`
 // (admin uniquement). Les chiffres de toujours (CA, unités, top produits,
 // clients) restent disponibles grâce à deux documents dérivés, RECONSTRUITS
@@ -15,7 +15,7 @@
 
 import { computeCreances } from "./utils.js";
 
-export const ARCHIVE_MONTHS_LIVE = 12;
+export const ARCHIVE_MONTHS_LIVE = 6;
 export const MAX_ARCHIVE_DOC_BYTES = 900_000; // marge sous la limite Firestore (1 048 576)
 
 const MONTH_RE = /^\d{4}-\d{2}$/;

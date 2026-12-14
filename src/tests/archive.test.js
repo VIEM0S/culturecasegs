@@ -5,7 +5,7 @@ import {
 } from "../archive.js";
 import { computeCreances } from "../utils.js";
 
-const NOW = Date.parse("2027-12-14T10:00:00Z");   // fenêtre vivante : à partir de 2026-12
+const NOW = Date.parse("2027-06-14T10:00:00Z");   // fenêtre vivante de 6 mois : à partir de 2026-12
 const sale = (id, date, o = {}) => ({
   id, groupId: o.groupId || id, date, productId: "p1", qty: 1, price: 3500, total: 3500, totalAfterDiscount: 3500,
   client: "Fatou", phone: "+22376000001", quartier: "ACI", ...o,
@@ -17,8 +17,9 @@ const products = [{ id: "p1", model: "iPhone 12", design: "Afro" }, { id: "p2", 
 const data = (o = {}) => ({ products, sales: [], pendingSales: [], movements: [], payments: [], settings: {}, ...o });
 
 describe("cutoffMonth", () => {
-  it("12 mois avant le mois courant (UTC)", () => {
-    expect(cutoffMonth(NOW, 12)).toBe("2026-12");
+  it("N mois avant le mois courant (UTC) ; 6 par défaut", () => {
+    expect(cutoffMonth(NOW)).toBe("2026-12");
+    expect(cutoffMonth(Date.parse("2027-12-14T10:00:00Z"), 12)).toBe("2026-12");
     expect(cutoffMonth(Date.parse("2027-01-05T00:00:00Z"), 12)).toBe("2026-01");
     expect(cutoffMonth(Date.parse("2027-12-31T23:59:59Z"), 12)).toBe("2026-12");
     expect(cutoffMonth(Date.parse("2027-03-01T00:00:00Z"), 12)).toBe("2026-03");

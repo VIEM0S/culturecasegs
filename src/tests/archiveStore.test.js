@@ -7,7 +7,7 @@ vi.mock("../firebase.js", () => ({
 import { runArchive, loadArchiveDerived } from "../archiveStore.js";
 import { planArchive } from "../archive.js";
 
-const NOW = Date.parse("2027-12-14T10:00:00Z");
+const NOW = Date.parse("2027-06-14T10:00:00Z");
 const sale = (id, date, o = {}) => ({ id, groupId: o.groupId || id, date, productId: "p1", qty: 1, price: 3500, total: 3500, totalAfterDiscount: 3500, client: "Fatou", phone: "+22376000001", quartier: "ACI", ...o });
 const mov = (id, date) => ({ id, productId: "p1", type: "out", qty: 1, reason: "Vente", date });
 const baseData = () => ({

@@ -5,7 +5,7 @@ import { exportData } from "./data.js";
 import { fmtMoney } from "./utils.js";
 
 // « Clôturer les anciennes ventes » (onglet Backup des Réglages) — Phase 1 du plan d'archivage.
-// Les ventes de plus de 12 mois sont rangées mois par mois dans un espace réservé à l'admin
+// Les ventes de plus de 6 mois sont rangées mois par mois dans un espace réservé à l'admin
 // (collection `archive`) ; leurs totaux restent comptés dans les rapports et l'historique clients.
 
 const MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
