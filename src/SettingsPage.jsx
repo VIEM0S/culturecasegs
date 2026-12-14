@@ -91,7 +91,7 @@ function SettingsPage({ data, onSave, onPersist, onSaveProduct, confirm }) {
     // On utilise un ref pour récupérer localSettings à jour
     // persist direct : met à jour data.settings sans passer par saveSettings (async)
     onPersist({ ...data, settings: localSettingsRef.current });
-  }, [saveDesignsNow, onSave]);
+  }, [saveDesignsNow, data, onPersist]);
 
   const localSettingsRef = useRef(localSettings);
   useEffect(() => { localSettingsRef.current = localSettings; }, [localSettings]);

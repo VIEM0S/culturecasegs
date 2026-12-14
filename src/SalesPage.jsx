@@ -411,7 +411,9 @@ function Row({ label, value, bold, small, success, warn, accent, large, italic }
 // ─── SALES PAGE ─────────────────────────────────────────────────────────────
 function SalesPage({ data, onSale, onCancel, onConfirmDelivery, onCancelPendingDelivery, onEditPendingDelivery, toast, webOrders, webOrderProcessing, onValidateWebOrder, onRejectWebOrder, onCancelWebOrderStatus, onAddPayment, onExchangeSale }) {
   const { products, sales, settings } = data;
-  const pendingSales = data.pendingSales || [];
+  // Mémoïsé : sinon un `[]` neuf à chaque rendu (quand il n'y a aucune livraison
+  // en attente) relancerait le useMemo de pendingGroups à chaque frappe.
+  const pendingSales = useMemo(() => data.pendingSales || [], [data.pendingSales]);
   const creances = useMemo(() => computeCreances(sales, data.payments), [sales, data.payments]);
   const [paymentTarget, setPaymentTarget] = useState(null); // créance en cours de règlement
   const [paymentAmount, setPaymentAmount] = useState("");

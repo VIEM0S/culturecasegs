@@ -200,7 +200,6 @@ const Reports = memo(function Reports({ data }) {
     <ReportsInner
       products={products}
       sales={sales}
-      productMap={productMap}
       topProducts={topProducts}
       topChartData={topChartData}
       monthlyData={monthlyData}
@@ -219,7 +218,6 @@ const Reports = memo(function Reports({ data }) {
 function ReportsInner({
   products,
   sales,
-  productMap,
   topProducts,
   topChartData,
   monthlyData,

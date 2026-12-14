@@ -205,7 +205,7 @@ export async function sheetSyncProducts(products) {
 }
 
 // ── Historique clients ────────────────────────────────────────────────────────
-export async function sheetSyncHistory(sales, products) {
+export async function sheetSyncHistory(sales) {
   const groups = {};
   (sales || []).forEach(s => {
     const phone    = (s.phone  || "").trim();
