@@ -313,6 +313,14 @@ describe("addPayment + créances", () => {
     expect(computeCreances(data.sales, data.payments)).toHaveLength(0);
   });
 
+  it("refuse un montant nul, négatif, décimal ou invalide", () => {
+    for (const bad of [0, -500, 12.5, NaN, "300", undefined]) {
+      const t = setup(makeData({ sales: [credit] }));
+      t.a.addPayment("g1", bad);
+      expect(t.persist).not.toHaveBeenCalled();
+    }
+  });
+
   it("fonctionne même si data.payments est absent (anciennes données)", () => {
     const d = makeData({ sales: [credit] });
     delete d.payments;
@@ -359,6 +367,22 @@ describe("saveSettings", () => {
     const t = setup(makeData());
     await t.a.saveSettings({ models: ["iPhone 12 Pro"], designs: [] });
     expect(t.saved().products[0].model).toBe("iPhone 12 Pro");
+  });
+
+  it("supprimer un modèle AU MILIEU de la liste ne renomme pas les produits du voisin", async () => {
+    const d = makeData({
+      products: [product({ id: "a", model: "iPhone 11" }), product({ id: "b", model: "iPhone 12" }), product({ id: "c", model: "iPhone 13" })],
+      settings: { models: ["iPhone 11", "iPhone 12", "iPhone 13"], designs: [] },
+    });
+    const yes = setup(d, async () => true);
+    await yes.a.saveSettings({ models: ["iPhone 11", "iPhone 13"], designs: [] });
+    // les produits du 12 sont supprimés (confirmé), ceux du 13 restent « iPhone 13 », sans doublon
+    expect(yes.saved().products.map((p) => p.model).sort()).toEqual(["iPhone 11", "iPhone 13"]);
+
+    const no = setup(d, async () => false);
+    await no.a.saveSettings({ models: ["iPhone 11", "iPhone 13"], designs: [] });
+    // refus : les produits du 12 restent « iPhone 12 » (pas fusionnés dans le 13)
+    expect(no.saved().products.map((p) => p.model).sort()).toEqual(["iPhone 11", "iPhone 12", "iPhone 13"]);
   });
 
   it("supprimer un modèle demande confirmation avant de supprimer ses produits", async () => {

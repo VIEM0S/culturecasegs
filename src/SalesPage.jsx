@@ -549,6 +549,11 @@ function SalesPage({ data, onSale, onCancel, onConfirmDelivery, onCancelPendingD
       if (!client.phone.trim())    errs.phone     = errs.phone || "Téléphone requis pour une livraison";
       if (!client.quartier.trim()) errs.quartier = "Quartier requis pour une livraison";
     }
+    // Une vente à crédit sans nom ni téléphone crée une dette impossible à
+    // réclamer (« Client sans nom » dans les créances).
+    if (!client.paidNow && !client.name.trim() && !client.phone.trim()) {
+      errs.name = "Nom ou téléphone requis pour une vente à crédit";
+    }
     if (Object.keys(errs).length > 0) { setErrors(errs); return; }
 
     for (let i = 0; i < cartLines.length; i++) {

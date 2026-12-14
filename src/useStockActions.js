@@ -333,12 +333,19 @@ export function useStockActions({ data, persist, confirm }) {
     // Renommage de modèles
     const oldModels = oldSettings.models || [];
     const newModels = newSettings.models || [];
-    oldModels.forEach((oldName, i) => {
-      const newName = newModels[i];
-      if (newName && newName !== oldName) {
-        products = products.map((p) => p.model === oldName ? { ...p, model: newName } : p);
-      }
-    });
+    // Un renommage ne se devine par position que si la liste a la même taille
+    // ET que l'ancien nom a disparu / le nouveau est inédit. Sans ça, supprimer
+    // un modèle au milieu de la liste décalait les positions et renommait les
+    // produits du modèle supprimé en celui d'à côté (doublons de designs).
+    // (Renommer depuis les Réglages propage déjà aux produits via onSaveProduct.)
+    if (oldModels.length === newModels.length) {
+      oldModels.forEach((oldName, i) => {
+        const newName = newModels[i];
+        if (newName && newName !== oldName && !newModels.includes(oldName) && !oldModels.includes(newName)) {
+          products = products.map((p) => p.model === oldName ? { ...p, model: newName } : p);
+        }
+      });
+    }
     const deletedModels = oldModels.filter((m) => !newModels.includes(m));
     if (deletedModels.length > 0) {
       const nb = products.filter((p) => deletedModels.includes(p.model)).length;
@@ -409,6 +416,8 @@ export function useStockActions({ data, persist, confirm }) {
   // Un événement par règlement réel, jamais réécrit ni fusionné — voir
   // computeCreances (utils.js) pour pourquoi ça vit à part de data.sales.
   const addPayment = useCallback((groupId, amount) => {
+    // Garde-fou : un montant nul, négatif ou non entier fausserait les créances.
+    if (!groupId || !Number.isInteger(amount) || amount < 1) return;
     const payment = { id: uid(), groupId, amount, date: new Date().toISOString() };
     persist({ ...data, payments: [...(data.payments || []), payment] });
   }, [data, persist]);

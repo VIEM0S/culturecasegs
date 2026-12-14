@@ -55,22 +55,22 @@ describe("validateBackup", () => {
   });
 
   it("rejette un backup sans products", () => {
-    const { products, ...rest } = validBackup;
+    const { products: _products, ...rest } = validBackup;
     expect(validateBackup(rest)).toContain("Champ 'products' manquant ou invalide.");
   });
 
   it("rejette un backup sans sales", () => {
-    const { sales, ...rest } = validBackup;
+    const { sales: _sales, ...rest } = validBackup;
     expect(validateBackup(rest)).toContain("Champ 'sales' manquant ou invalide.");
   });
 
   it("rejette un backup sans movements", () => {
-    const { movements, ...rest } = validBackup;
+    const { movements: _movements, ...rest } = validBackup;
     expect(validateBackup(rest)).toContain("Champ 'movements' manquant (sera vide).");
   });
 
   it("rejette un backup sans settings", () => {
-    const { settings, ...rest } = validBackup;
+    const { settings: _settings, ...rest } = validBackup;
     expect(validateBackup(rest)).toContain("Champ 'settings' manquant ou invalide.");
   });
 
